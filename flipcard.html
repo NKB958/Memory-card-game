@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Memory Card Flip Game</title>
+  <style>
+    body {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      background: #2c3e50;
+      font-family: Arial, sans-serif;
+      color: #fff;
+    }
+    h1 {
+      margin: 10px 0;
+      font-size: 1.8rem;
+      text-align: center;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      width: 90%;
+      max-width: 600px;
+      margin-bottom: 15px;
+    }
+    .scoreboard {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.95rem;
+    }
+    select, .restart-btn {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 6px;
+      font-size: 1rem;
+      cursor: pointer;
+      margin-top: 5px;
+    }
+    .restart-btn {
+      background: #e67e22;
+      color: #fff;
+      transition: 0.3s;
+    }
+    .restart-btn:hover {
+      background: #d35400;
+    }
+    .game-board {
+      display: grid;
+      gap: 8px;
+      justify-content: center;
+      width: 90%;
+      max-width: 600px;
+    }
+    .card {
+      background: #1abc9c;
+      border-radius: 10px;
+      cursor: pointer;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.5s;
+      aspect-ratio: 2 / 2.5; /* keep consistent shape */
+    }
+    .card.flip {
+      transform: rotateY(180deg);
+    }
+    .front, .back {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      backface-visibility: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: clamp(18px, 5vw, 28px); /* scale text for screens */
+      border-radius: 10px;
+    }
+    .front {
+      background: #1abc9c;
+      color: #fff;
+    }
+    .back {
+      background: #ecf0f1;
+      transform: rotateY(180deg);
+    }
+
+    /* ✅ Mobile adjustments */
+    @media (max-width: 600px) {
+      .controls {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .scoreboard {
+        width: 100%;
+      }
+      .game-board {
+        gap: 6px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>🃏 Memory Card Game</h1>
+  <div class="controls">
+    <div class="scoreboard">
+      <div>⏱️ Time: <span id="time">0</span>s</div>
+      <div>🏆 Score: <span id="score">0</span></div>
+      <div>⭐ Best Time: <span id="bestTime">-</span>s</div>
+      <div>⭐ High Score: <span id="highScore">-</span></div>
+    </div>
+    <div>
+      <label for="level">🎯 Level: </label>
+      <select id="level" onchange="restartGame()">
+        <option value="4">Easy (4x4)</option>
+        <option value="6">Medium (6x6)</option>
+        <option value="8">Hard (8x8)</option>
+      </select>
+      <button class="restart-btn" onclick="restartGame()">🔄 Restart</button>
+    </div>
+  </div>
+  <div class="game-board" id="gameBoard"></div>
+
+  <script>
+    const allIcons = [
+      "🍎","🍌","🍇","🍒","🍉","🍓","🍍","🥝","🥑","🍋","🍊","🍐",
+      "🥭","🍆","🥕","🥔","🍄","🌽","🍪","🍩","🍫","🍭","🍯","🥨",
+      "🍔","🍟","🍕","🌭","🥪","🥗","🍱","🍣","🍤","🍙","🥮","🍦",
+      "🍰","🧁","🥧","🍿","🥤","☕","🍵","🥛","🍷","🍸","🍺","🍹"
+    ];
+    let cards, firstCard, secondCard;
+    let lockBoard, matches, score, time, timer, gridSize;
+
+    function initGame() {
+      gridSize = parseInt(document.getElementById("level").value);
+      let numPairs = (gridSize * gridSize) / 2;
+
+      // reset game variables
+      cards = [...allIcons.slice(0, numPairs), ...allIcons.slice(0, numPairs)];
+      cards.sort(() => 0.5 - Math.random());
+      firstCard = secondCard = null;
+      lockBoard = false;
+      matches = 0;
+      score = 0;
+      time = 0;
+      clearInterval(timer);
+      timer = null;
+
+      document.getElementById("time").innerText = time;
+      document.getElementById("score").innerText = score;
+
+      loadHighScores();
+
+      // clear board
+      const board = document.getElementById("gameBoard");
+      board.innerHTML = "";
+      board.style.gridTemplateColumns = `repeat(${gridSize}, 1fr)`; // auto-fit
+
+      // create new shuffled cards
+      cards.forEach(icon => {
+        const card = document.createElement("div");
+        card.classList.add("card");
+        card.innerHTML = `
+          <div class="front">?</div>
+          <div class="back">${icon}</div>
+        `;
+        board.appendChild(card);
+
+        card.addEventListener("click", () => flipCard(card));
+      });
+    }
+
+    function startTimer() {
+      if (!timer) {
+        timer = setInterval(() => {
+          time++;
+          document.getElementById("time").innerText = time;
+        }, 1000);
+      }
+    }
+
+    function flipCard(card) {
+      if (lockBoard || card === firstCard || card.classList.contains("flip")) return;
+
+      card.classList.add("flip");
+      startTimer();
+
+      if (!firstCard) {
+        firstCard = card;
+        return;
+      }
+
+      secondCard = card;
+      checkMatch();
+    }
+
+    function checkMatch() {
+      let isMatch = firstCard.querySelector(".back").innerText === 
+                    secondCard.querySelector(".back").innerText;
+      isMatch ? disableCards() : unflipCards();
+    }
+
+    function disableCards() {
+      score += 10;
+      document.getElementById("score").innerText = score;
+
+      resetBoard();
+      matches++;
+
+      if (matches === cards.length / 2) {
+        clearInterval(timer);
+        saveHighScores();
+        setTimeout(() => alert(`🎉 You Win! Time: ${time}s | Score: ${score}`), 500);
+      }
+    }
+
+    function unflipCards() {
+      lockBoard = true;
+      setTimeout(() => {
+        firstCard.classList.remove("flip");
+        secondCard.classList.remove("flip");
+        resetBoard();
+      }, 1000);
+    }
+
+    function resetBoard() {
+      [firstCard, secondCard, lockBoard] = [null, null, false];
+    }
+
+    function restartGame() {
+      initGame();
+    }
+
+    // ✅ Save high scores per level
+    function saveHighScores() {
+      let level = document.getElementById("level").value;
+      let bestTimeKey = `bestTime_${level}`;
+      let highScoreKey = `highScore_${level}`;
+
+      let savedBestTime = localStorage.getItem(bestTimeKey);
+      let savedHighScore = localStorage.getItem(highScoreKey);
+
+      if (!savedBestTime || time < parseInt(savedBestTime)) {
+        localStorage.setItem(bestTimeKey, time);
+      }
+      if (!savedHighScore || score > parseInt(savedHighScore)) {
+        localStorage.setItem(highScoreKey, score);
+      }
+      loadHighScores();
+    }
+
+    // ✅ Load high scores per level
+    function loadHighScores() {
+      let level = document.getElementById("level").value;
+      let bestTimeKey = `bestTime_${level}`;
+      let highScoreKey = `highScore_${level}`;
+
+      let bestTime = localStorage.getItem(bestTimeKey) || "-";
+      let highScore = localStorage.getItem(highScoreKey) || "-";
+
+      document.getElementById("bestTime").innerText = bestTime;
+      document.getElementById("highScore").innerText = highScore;
+    }
+
+    initGame();
+  </script>
+</body>
+</html>
